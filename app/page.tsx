@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from '@/components/Sidebar';
 import ChatWindow from '@/components/ChatWindow';
-<<<<<<< HEAD
-import SettingsModal from '@/components/SettingsModal';
-=======
 import SettingsSheet from '@/components/SettingsSheet';
->>>>>>> origin/main
+import { PERMISSION_LABELS } from '@/components/ChatInput';
+import type { SlashCommand } from '@/lib/commands';
 import { OllamaError, fetchModels, isAbortError, streamChat } from '@/lib/ollama';
 import { AgentError, respondToApproval, runAgent } from '@/lib/agentClient';
 import { hasAttachments, titleFromAttachments, toWireMessage } from '@/lib/attachments';
@@ -15,9 +13,13 @@ import {
   DEFAULT_SETTINGS,
   clearAllData,
   createId,
+  fetchServerSessions,
   loadActiveId,
   loadSessions,
   loadSettings,
+  PERMISSION_MODES,
+  mergeSessions,
+  pushServerSessions,
   saveActiveId,
   saveSessions,
   saveSettings,
@@ -31,6 +33,7 @@ import type {
   Message,
   MessageStats,
   OllamaModel,
+  PermissionMode,
   Settings,
   ToolCall,
   WireMessage,
@@ -46,8 +49,8 @@ function samplingOptions(prefs: Settings): { temperature: number; num_predict: n
 }
 
 const FONT_SIZE_PX: Record<Settings['fontSize'], string> = {
-  sm: '14px',
-  default: '15px',
+  sm: '15px',
+  default: '16px',
   lg: '17px',
   xl: '19px',
 };
@@ -159,49 +162,40 @@ export default function Page() {
     void refreshModels();
   }, [refreshModels]);
 
+  /** False until the on-disk copy was read; until then a write could overwrite chats we have not seen. */
+  const serverSyncRef = useRef(false);
+
   useEffect(() => {
-    const storedSessions = loadSessions();
-    const settings = loadSettings();
+    let cancelled = false;
+    setPrefs(loadSettings());
 
-    setSessions(storedSessions);
-    setPrefs(settings);
+    void fetchServerSessions().then((remote) => {
+      if (cancelled) return;
+      const local = loadSessions();
+      const storedSessions = remote ? mergeSessions(local, remote) : local;
+      serverSyncRef.current = remote !== null;
 
-    const storedActive = loadActiveId();
-    setActiveId(
-      storedActive && storedSessions.some((s) => s.id === storedActive) ? storedActive : null,
-    );
-    setHydrated(true);
+      setSessions(storedSessions);
+      const storedActive = loadActiveId();
+      setActiveId(
+        storedActive && storedSessions.some((s) => s.id === storedActive) ? storedActive : null,
+      );
+      setHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Every appearance preference is reflected on <html> so the whole tree,
   // including portals, follows it.
   useEffect(() => {
     const root = document.documentElement;
-<<<<<<< HEAD
-    const applyTheme = (isDark: boolean) => {
-      root.classList.toggle('dark', isDark);
-      root.style.colorScheme = isDark ? 'dark' : 'light';
-    };
-
-    if (theme === 'system') {
-      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        const media = window.matchMedia('(prefers-color-scheme: dark)');
-        applyTheme(media.matches);
-        const listener = (e: MediaQueryListEvent) => applyTheme(e.matches);
-        media.addEventListener('change', listener);
-        return () => media.removeEventListener('change', listener);
-      }
-    } else {
-      applyTheme(theme === 'dark');
-    }
-  }, [theme]);
-=======
     root.classList.toggle('dark', prefs.theme === 'dark');
     root.style.setProperty('--chat-font-size', FONT_SIZE_PX[prefs.fontSize]);
     root.dataset.density = prefs.density;
   }, [prefs.theme, prefs.fontSize, prefs.density]);
 
->>>>>>> origin/main
 
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
@@ -213,6 +207,7 @@ export default function Page() {
     const persist = () => {
       lastPersistRef.current = Date.now();
       saveSessions(sessions);
+      if (serverSyncRef.current) pushServerSessions(sessions);
     };
 
     const elapsed = Date.now() - lastPersistRef.current;
@@ -433,6 +428,7 @@ export default function Page() {
           messages: history,
           system: prompt,
           workspace: workspacePath ?? undefined,
+          permission: prefsRef.current.permission ?? 'manual',
           options,
           signal: controller.signal,
           onEvent: (event) => {
@@ -470,7 +466,12 @@ export default function Page() {
                   call.id === event.id
                     ? {
                         ...call,
-                        status: event.ok ? 'ok' : 'error',
+                        // A result arriving while still awaiting approval means the user denied it.
+                        status: event.ok
+                          ? 'ok'
+                          : call.status === 'awaiting_approval' || call.status === 'denied'
+                            ? 'denied'
+                            : 'error',
                         result: event.result,
                         durationMs: event.durationMs,
                       }
@@ -486,6 +487,13 @@ export default function Page() {
                 outcome.error = event.message;
                 break;
               case 'step':
+                // Keep each step's prose in its own paragraph instead of gluing it to the last one.
+                if (event.index > 0) {
+                  flushNow();
+                  patchMessage(sessionId, assistantId, (m) =>
+                    m.content.trim() && !m.content.endsWith('\n\n') ? { ...m, content: `${m.content}\n\n` } : m,
+                  );
+                }
                 break;
             }
           },
@@ -696,7 +704,7 @@ export default function Page() {
           call.id === callId
             ? {
                 ...call,
-                status: approved ? 'denied' : 'denied',
+                status: 'denied',
                 error:
                   'This approval prompt is no longer active — the run was stopped, timed out, or the server restarted. Send the message again to retry.',
               }
@@ -796,6 +804,89 @@ export default function Page() {
     return connectionAfterRef.current === 'online';
   }, [refreshModels]);
 
+  const permission: PermissionMode = prefs.permission ?? 'manual';
+
+  const cyclePermission = useCallback(() => {
+    if (prefsRef.current.mode === 'chat') return;
+    const current = PERMISSION_MODES.indexOf(prefsRef.current.permission ?? 'manual');
+    patchPrefs({ permission: PERMISSION_MODES[(current + 1) % PERMISSION_MODES.length] });
+  }, [patchPrefs]);
+
+  const commands = useMemo<SlashCommand[]>(
+    () => [
+      { name: 'new', description: 'Start a new chat' },
+      { name: 'clear', description: 'Clear this conversation' },
+      { name: 'model', arg: '<name>', description: 'Switch the model', options: models.map((m) => m.name) },
+      { name: 'mode', arg: '<chat|agent>', description: 'Plain chat, or an agent that uses tools', options: ['chat', 'agent'] },
+      {
+        name: 'permissions',
+        arg: '<mode>',
+        description: 'What the agent may do without asking',
+        options: PERMISSION_MODES.map((m) => m.replace('_', '-')),
+      },
+      { name: 'plan', description: 'Agent: read-only, investigate and propose a plan' },
+      { name: 'workspace', arg: '<path>', description: 'Folder the agent works in (empty = project folder)' },
+      { name: 'system', arg: '<prompt>', description: 'Set the system prompt (empty clears it)' },
+      { name: 'temperature', arg: '<0-2>', description: 'Set sampling temperature' },
+      { name: 'settings', description: 'Open settings' },
+      { name: 'help', description: 'List all commands' },
+    ],
+    [models],
+  );
+
+  const handleCommand = useCallback(
+    (name: string, arg: string): string | void => {
+      switch (name) {
+        case 'new':
+          handleNewChat();
+          return;
+        case 'clear':
+          if (!activeId) return 'Nothing to clear yet.';
+          if (streaming) return 'Stop the current reply first.';
+          setClearRequest(activeId);
+          return;
+        case 'model': {
+          const query = arg.toLowerCase();
+          const found =
+            models.find((m) => m.name.toLowerCase() === query) ??
+            models.find((m) => m.name.toLowerCase().includes(query));
+          if (!query || !found) return `Unknown model "${arg}". Available: ${models.map((m) => m.name).join(', ')}`;
+          patchPrefs({ selectedModel: found.name });
+          return `Model: ${found.name}`;
+        }
+        case 'mode':
+          if (arg !== 'chat' && arg !== 'agent') return 'Use /mode chat or /mode agent.';
+          patchPrefs({ mode: arg });
+          return `Mode: ${arg}`;
+        case 'plan':
+        case 'permissions': {
+          const next = (name === 'plan' ? 'plan' : arg.replace('-', '_')) as PermissionMode;
+          if (!PERMISSION_MODES.includes(next)) return 'Use /permissions manual, accept-edits, auto or plan.';
+          patchPrefs({ permission: next, mode: 'agent' });
+          return `${PERMISSION_LABELS[next].label}: ${PERMISSION_LABELS[next].hint}`;
+        }
+        case 'workspace':
+          patchPrefs({ workspace: arg || null });
+          return arg ? `Workspace: ${arg}` : 'Workspace: project folder';
+        case 'system':
+          patchPrefs({ systemPrompt: arg });
+          return arg ? 'System prompt set.' : 'System prompt cleared.';
+        case 'temperature': {
+          const value = Number(arg);
+          if (!arg || !Number.isFinite(value) || value < 0 || value > 2) return 'Temperature must be between 0 and 2.';
+          patchPrefs({ temperature: value });
+          return `Temperature: ${value}`;
+        }
+        case 'settings':
+          handleOpenSettings();
+          return;
+        case 'help':
+          return commands.map((c) => `/${c.name}`).join('  ');
+      }
+    },
+    [activeId, streaming, models, commands, patchPrefs, handleNewChat, handleOpenSettings],
+  );
+
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeId) ?? null,
     [sessions, activeId],
@@ -809,32 +900,15 @@ export default function Page() {
   return (
     <div className="flex h-full overflow-hidden">
       <Sidebar
-<<<<<<< HEAD
-=======
-        models={models}
-        modelsLoading={modelsLoading}
-        selectedModel={selectedModel}
-        onSelectModel={(name) => patchPrefs({ selectedModel: name })}
-        onRefreshModels={() => void refreshModels()}
->>>>>>> origin/main
         sessions={sortedSessions}
         activeId={activeId}
         streaming={streaming}
         onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
         onDeleteSession={handleDeleteSession}
-<<<<<<< HEAD
-        newChatShortcut={newChatShortcut}
-        onOpenSettings={() => setSettingsOpen(true)}
-=======
         connection={connection}
         newChatShortcut={newChatShortcut}
-        mode={mode}
-        onModeChange={(next: AgentMode) => patchPrefs({ mode: next })}
-        workspace={workspace}
-        onWorkspaceChange={(next: string | null) => patchPrefs({ workspace: next })}
         onOpenSettings={handleOpenSettings}
->>>>>>> origin/main
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -847,8 +921,6 @@ export default function Page() {
         error={error}
         connection={connection}
         connectionMessage={connectionMessage}
-        mode={mode}
-        onModeChange={setMode}
         onSend={handleSend}
         onStop={handleStop}
         onRegenerate={handleRegenerate}
@@ -864,6 +936,19 @@ export default function Page() {
         enterToSend={enterToSend}
         streamEnabled={streamEnabled}
         showTimestamps={showTimestamps}
+        workspaceLabel={workspace ?? 'the project folder'}
+        composerExtras={{
+          commands,
+          onCommand: handleCommand,
+          permission,
+          onCyclePermission: cyclePermission,
+          models,
+          onSelectModel: (name: string) => patchPrefs({ selectedModel: name }),
+          mode,
+          onToggleMode: () => patchPrefs({ mode: mode === 'agent' ? 'chat' : 'agent' }),
+          workspace,
+          onWorkspaceChange: (next: string | null) => patchPrefs({ workspace: next }),
+        }}
         clearTarget={clearRequest ? (sessions.find((s) => s.id === clearRequest) ?? null) : null}
         onCancelClear={() => setClearRequest(null)}
         onConfirmClear={() => {
@@ -893,24 +978,6 @@ export default function Page() {
         onDeleteAllSessions={handleDeleteAllSessions}
         onResetSettings={handleResetSettings}
         onDataCleared={handleDataCleared}
-      />
-
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        models={models}
-        modelsLoading={modelsLoading}
-        selectedModel={selectedModel}
-        onSelectModel={setSelectedModel}
-        onRefreshModels={() => void refreshModels()}
-        workspace={workspace}
-        onWorkspaceChange={setWorkspace}
-        systemPrompt={systemPrompt}
-        onSystemPromptChange={handleSystemPromptChange}
-        theme={theme}
-        onThemeChange={setTheme}
-        showJson={showJson}
-        onShowJsonChange={setShowJson}
       />
     </div>
   );

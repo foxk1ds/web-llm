@@ -68,6 +68,7 @@ export interface Settings {
   systemPrompt: string;
   theme: ThemeMode;
   mode?: AgentMode;
+  permission?: PermissionMode;
   workspace?: string | null;
   showJson?: boolean;
   fontSize: FontSize;
@@ -80,6 +81,9 @@ export interface Settings {
 }
 
 export type AgentMode = 'chat' | 'agent';
+
+/** How much the agent may do without asking: every change, file edits only, everything but risky calls, or nothing (read-only planning). */
+export type PermissionMode = 'manual' | 'accept_edits' | 'auto' | 'plan';
 
 export type ToolCallStatus =
   | 'pending'
@@ -133,6 +137,7 @@ export interface AgentRequestBody {
   messages: WireMessage[];
   system?: string;
   workspace?: string;
+  permission?: PermissionMode;
   maxSteps?: number;
   options?: OllamaOptions;
 }

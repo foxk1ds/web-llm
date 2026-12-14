@@ -1,5 +1,16 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter, JetBrains_Mono, Source_Serif_4 } from 'next/font/google';
 import './globals.css';
+
+// UI sans, a book serif for headings and replies, a mono for code. All cover Cyrillic.
+const sans = Inter({ subsets: ['latin', 'cyrillic'], variable: '--font-sans', display: 'swap' });
+const serif = Source_Serif_4({
+  subsets: ['latin', 'cyrillic'],
+  variable: '--font-serif',
+  display: 'swap',
+  axes: ['opsz'],
+});
+const mono = JetBrains_Mono({ subsets: ['latin', 'cyrillic'], variable: '--font-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Web-LLM',
@@ -11,12 +22,12 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: '#FAF9F5' },
+    { media: '(prefers-color-scheme: dark)', color: '#262624' },
   ],
 };
 
-const FONT_SIZES = { sm: '14px', default: '15px', lg: '17px', xl: '19px' };
+const FONT_SIZES = { sm: '15px', default: '16px', lg: '17px', xl: '19px' };
 
 const THEME_SCRIPT = `
 (function () {
@@ -42,7 +53,11 @@ const THEME_SCRIPT = `
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="h-full" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`h-full ${sans.variable} ${serif.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

@@ -1,5 +1,7 @@
 
-import type { AgentMode, ChatSession, Density, FontSize, Settings, ThemeMode } from '@/types';
+import type { AgentMode, ChatSession, Density, FontSize, PermissionMode, Settings, ThemeMode } from '@/types';
+
+export const PERMISSION_MODES: PermissionMode[] = ['manual', 'accept_edits', 'auto', 'plan'];
 
 const SESSIONS_KEY = 'web-llm:sessions:v1';
 const SETTINGS_KEY = 'web-llm:settings:v1';
@@ -44,11 +46,77 @@ function write(key: string, value: unknown): boolean {
 }
 
 export function loadSessions(): ChatSession[] {
-  const raw = read<ChatSession[]>(SESSIONS_KEY, []);
+  return repairSessions(read<unknown>(SESSIONS_KEY, []));
+}
+
+/**
+ * Drops malformed entries and settles anything a reload interrupted: a reply
+ * still marked streaming, or a tool call still waiting, can never finish now.
+ */
+export function repairSessions(raw: unknown): ChatSession[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((s): s is ChatSession => !!s && typeof s.id === 'string' && Array.isArray(s.messages))
-    .map((s) => ({ ...s, messages: s.messages.filter((m) => !!m && typeof m.content === 'string') }));
+    .map((s) => ({
+      ...s,
+      messages: s.messages
+        .filter((m) => !!m && typeof m.content === 'string')
+        .map((m) =>
+          m.status !== 'streaming'
+            ? m
+            : {
+                ...m,
+                status: 'stopped' as const,
+                toolCalls: m.toolCalls?.map((call) =>
+                  call.status === 'awaiting_approval' || call.status === 'running' || call.status === 'pending'
+                    ? { ...call, status: 'denied' as const, error: 'Interrupted by a page reload.' }
+                    : call,
+                ),
+              },
+        ),
+    }));
+}
+
+/** Union of two session lists by id; the more recently updated copy wins. */
+export function mergeSessions(a: ChatSession[], b: ChatSession[]): ChatSession[] {
+  const byId = new Map<string, ChatSession>();
+  for (const session of [...a, ...b]) {
+    const known = byId.get(session.id);
+    if (!known || session.updatedAt > known.updatedAt) byId.set(session.id, session);
+  }
+  return [...byId.values()];
+}
+
+/** Reads the chats saved on disk by the local server. Null when the server could not be read. */
+export async function fetchServerSessions(): Promise<ChatSession[] | null> {
+  try {
+    const response = await fetch('/api/sessions', { cache: 'no-store' });
+    if (!response.ok) return null;
+    return repairSessions(((await response.json()) as { sessions?: unknown }).sessions);
+  } catch {
+    return null;
+  }
+}
+
+let serverWrite: Promise<void> | null = null;
+let queued: ChatSession[] | null = null;
+
+/** Saves chats to disk. Writes go one at a time and only the newest queued snapshot is sent, so an older save never lands last. */
+export function pushServerSessions(sessions: ChatSession[]): void {
+  queued = sessions;
+  if (serverWrite) return;
+  serverWrite = (async () => {
+    while (queued) {
+      const next = queued;
+      queued = null;
+      await fetch('/api/sessions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessions: next }),
+      }).catch(() => {});
+    }
+    serverWrite = null;
+  })();
 }
 
 export function saveSessions(sessions: ChatSession[]): boolean {
@@ -190,12 +258,11 @@ export function parseExport(raw: string): ChatSession[] | null {
 export const DEFAULT_SETTINGS: Settings = {
   selectedModel: null,
   systemPrompt: '',
-  theme: 'system',
-  mode: 'chat',
+  theme: 'dark',
+  mode: 'agent',
+  permission: 'manual',
   workspace: null,
   showJson: false,
-<<<<<<< HEAD
-=======
   fontSize: 'default',
   density: 'comfortable',
   temperature: 0.8,
@@ -203,7 +270,6 @@ export const DEFAULT_SETTINGS: Settings = {
   enterToSend: true,
   streaming: true,
   showTimestamps: true,
->>>>>>> origin/main
 };
 
 const FONT_SIZES: FontSize[] = ['sm', 'default', 'lg', 'xl'];
@@ -217,26 +283,6 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
 
 /** Reads preferences and repairs anything that is missing or out of range. */
 export function loadSettings(): Settings {
-<<<<<<< HEAD
-  try {
-    const raw = read<Partial<Settings>>(SETTINGS_KEY, {});
-    const theme: ThemeMode =
-      raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system'
-        ? raw.theme
-        : DEFAULT_SETTINGS.theme;
-
-    return {
-      selectedModel: typeof raw.selectedModel === 'string' ? raw.selectedModel : DEFAULT_SETTINGS.selectedModel,
-      systemPrompt: typeof raw.systemPrompt === 'string' ? raw.systemPrompt : DEFAULT_SETTINGS.systemPrompt,
-      theme,
-      mode: raw.mode === 'agent' ? 'agent' : 'chat',
-      workspace: typeof raw.workspace === 'string' && raw.workspace ? raw.workspace : DEFAULT_SETTINGS.workspace,
-      showJson: raw.showJson === true,
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-=======
   const raw = read<Partial<Settings>>(SETTINGS_KEY, {});
   const theme: ThemeMode = raw.theme === 'light' ? 'light' : raw.theme === 'dark' ? 'dark' : guessTheme();
   const fontSize = FONT_SIZES.includes(raw.fontSize as FontSize)
@@ -254,6 +300,7 @@ export function loadSettings(): Settings {
     systemPrompt: typeof raw.systemPrompt === 'string' ? raw.systemPrompt : '',
     theme,
     mode: (raw.mode === 'chat' ? 'chat' : 'agent') as AgentMode,
+    permission: PERMISSION_MODES.includes(raw.permission as PermissionMode) ? (raw.permission as PermissionMode) : 'manual',
     workspace: typeof raw.workspace === 'string' && raw.workspace ? raw.workspace : null,
     showJson: raw.showJson === true,
     fontSize,
@@ -269,13 +316,13 @@ export function loadSettings(): Settings {
     streaming: raw.streaming !== false,
     showTimestamps: raw.showTimestamps !== false,
   };
->>>>>>> origin/main
 }
 
 export function saveSettings(settings: Settings): void {
-  try {
-    write(SETTINGS_KEY, settings);
-  } catch {
-    // Fail silently if localStorage quota exceeded or unavailable
-  }
+  write(SETTINGS_KEY, settings);
+}
+
+function guessTheme(): ThemeMode {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }

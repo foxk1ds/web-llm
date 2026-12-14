@@ -8,16 +8,6 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-<<<<<<< HEAD
-        overlay: 'rgb(var(--overlay) / <alpha-value>)',
-        app: 'rgb(var(--app-bg) / <alpha-value>)',
-        panel: 'rgb(var(--panel-bg) / <alpha-value>)',
-        elevated: 'rgb(var(--elevated-bg) / <alpha-value>)',
-        border: 'rgb(var(--border) / <alpha-value>)',
-        muted: 'rgb(var(--muted) / <alpha-value>)',
-        'muted-foreground': 'rgb(var(--muted-foreground) / <alpha-value>)',
-        foreground: 'rgb(var(--foreground) / <alpha-value>)',
-=======
         canvas: 'rgb(var(--canvas) / <alpha-value>)',
         surface: {
           DEFAULT: 'rgb(var(--surface) / <alpha-value>)',
@@ -54,10 +44,15 @@ const config: Config = {
           fg: 'rgb(var(--danger-fg) / <alpha-value>)',
         },
         code: 'rgb(var(--code-bg) / <alpha-value>)',
->>>>>>> origin/main
+        agent: {
+          DEFAULT: 'rgb(var(--agent) / <alpha-value>)',
+          soft: 'rgb(var(--agent-soft) / <alpha-value>)',
+        },
       },
       fontFamily: {
+        serif: ['var(--font-serif)', 'Georgia', 'Cambria', 'Times New Roman', 'serif'],
         sans: [
+          'var(--font-sans)',
           'Inter',
           'InterVariable',
           'ui-sans-serif',
@@ -70,6 +65,7 @@ const config: Config = {
           'sans-serif',
         ],
         mono: [
+          'var(--font-mono)',
           'JetBrains Mono',
           'ui-monospace',
           'SFMono-Regular',
@@ -99,36 +95,26 @@ const config: Config = {
         '2xl': '22px',
       },
       boxShadow: {
-        calm: '0 1px 2px rgb(var(--shadow-color) / 0.06)',
+        calm: '0 1px 2px rgb(var(--shadow-color) / 0.05)',
         'calm-md': '0 12px 32px -16px rgb(var(--shadow-color) / 0.28)',
-      },
-      borderRadius: {
-        DEFAULT: '0.5rem',
+        composer: '0 1px 2px rgb(var(--shadow-color) / 0.04), 0 8px 28px -12px rgb(var(--shadow-color) / 0.18)',
       },
       keyframes: {
         blink: {
           '0%, 100%': { opacity: '1' },
           '50%': { opacity: '0.35' },
         },
-<<<<<<< HEAD
-=======
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(4px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
->>>>>>> origin/main
         'fade-in': {
           from: { opacity: '0' },
           to: { opacity: '1' },
         },
         'scale-in': {
-<<<<<<< HEAD
-          from: { opacity: '0', transform: 'scale(0.98)' },
-          to: { opacity: '1', transform: 'scale(1)' },
-=======
           from: { opacity: '0', transform: 'translateY(-2px) scale(0.99)' },
           to: { opacity: '1', transform: 'translateY(0) scale(1)' },
->>>>>>> origin/main
         },
         'dot-pulse': {
           '0%, 100%': { opacity: '0.35', transform: 'translateY(0)' },
@@ -136,17 +122,11 @@ const config: Config = {
         },
       },
       animation: {
-<<<<<<< HEAD
-        blink: 'blink 1.1s step-end infinite',
-        'fade-in': 'fade-in 0.15s ease-out both',
-        'scale-in': 'scale-in 0.12s ease-out both',
-=======
         blink: 'blink 1.1s ease-in-out infinite',
         'fade-up': 'fade-up 0.2s ease-out both',
         'fade-in': 'fade-in 0.16s ease-out both',
         'scale-in': 'scale-in 0.14s ease-out both',
         'dot-pulse': 'dot-pulse 1.2s ease-in-out infinite',
->>>>>>> origin/main
       },
     },
   },

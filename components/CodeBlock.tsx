@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
+import oneDark from 'react-syntax-highlighter/dist/esm/styles/prism/one-dark';
 import { writeToClipboard } from '@/lib/clipboard';
 
 import markup from 'react-syntax-highlighter/dist/esm/languages/prism/markup';
@@ -129,67 +130,6 @@ function resolveLanguage(raw?: string): string {
   return ALIASES[key] ?? 'markup';
 }
 
-const grayscaleTheme: Record<string, React.CSSProperties> = {
-  'code[class*="language-"]': {
-    color: 'inherit',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-    fontSize: '12.5px',
-    lineHeight: '1.65',
-    direction: 'ltr',
-    textAlign: 'left',
-    whiteSpace: 'pre',
-    wordSpacing: 'normal',
-    wordBreak: 'normal',
-    tabSize: 2,
-    hyphens: 'none',
-  },
-  'pre[class*="language-"]': {
-    color: 'inherit',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-    fontSize: '12.5px',
-    lineHeight: '1.65',
-    direction: 'ltr',
-    textAlign: 'left',
-    whiteSpace: 'pre',
-    wordSpacing: 'normal',
-    wordBreak: 'normal',
-    tabSize: 2,
-    hyphens: 'none',
-    margin: 0,
-    padding: '0.85rem 1rem',
-    background: 'transparent',
-  },
-  comment: { opacity: 0.6, fontStyle: 'italic' },
-  prolog: { opacity: 0.6, fontStyle: 'italic' },
-  doctype: { opacity: 0.6, fontStyle: 'italic' },
-  cdata: { opacity: 0.6, fontStyle: 'italic' },
-  punctuation: { opacity: 0.7 },
-  property: { fontWeight: '500' },
-  tag: { fontWeight: '700' },
-  boolean: { fontWeight: '700' },
-  number: { opacity: 0.9 },
-  constant: { fontWeight: '600' },
-  symbol: { opacity: 0.9 },
-  deleted: { opacity: 0.5, textDecoration: 'line-through' },
-  selector: { fontWeight: '600' },
-  'attr-name': { opacity: 0.9 },
-  string: { opacity: 0.85 },
-  char: { opacity: 0.85 },
-  builtin: { fontWeight: '600' },
-  inserted: { fontWeight: '600' },
-  operator: { opacity: 0.7 },
-  entity: { cursor: 'help' },
-  url: { textDecoration: 'underline' },
-  variable: { fontWeight: '500' },
-  atrule: { fontWeight: '600' },
-  'attr-value': { opacity: 0.85 },
-  function: { fontWeight: '600' },
-  'class-name': { fontWeight: '700' },
-  keyword: { fontWeight: '700' },
-  regex: { opacity: 0.85 },
-  important: { fontWeight: '700' },
-};
-
 const HIGHLIGHT_THROTTLE_MS = 120;
 
 function useThrottledValue<T>(value: T, intervalMs: number): T {
@@ -256,15 +196,6 @@ export default function CodeBlock({ code, language }: CodeBlockProps) {
   const lineCount = code.split('\n').length;
 
   return (
-<<<<<<< HEAD
-    <div className="not-prose my-3 overflow-hidden rounded-lg border border-border bg-panel text-foreground">
-      <div className="flex items-center justify-between border-b border-border bg-panel px-3 py-1.5 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {label}
-          </span>
-          <span className="rounded border border-border bg-muted/60 px-1 py-0.2 font-mono text-[10px] text-muted-foreground">
-=======
     <div className="not-prose group/code my-4 overflow-hidden rounded-lg border border-white/10 bg-code shadow-calm">
       <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.03] px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -272,51 +203,47 @@ export default function CodeBlock({ code, language }: CodeBlockProps) {
             {label}
           </span>
           <span className="shrink-0 rounded-sm bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-400">
->>>>>>> origin/main
             {lineCount} {lineCount === 1 ? 'line' : 'lines'}
           </span>
         </div>
         <button
           type="button"
           onClick={copy}
-<<<<<<< HEAD
-          aria-label={copied ? 'Code copied' : 'Copy code'}
-          className="focus-ring flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-=======
           aria-label={copied ? 'Code copied to clipboard' : 'Copy code to clipboard'}
           className={`focus-ring flex shrink-0 items-center gap-1.5 rounded-sm px-2 py-1 text-2xs font-medium transition-colors duration-200 focus-visible:outline-[#7CBFAD] ${
             copied
               ? 'bg-white/[0.06] text-[#8FD6B4]'
               : 'text-zinc-300 hover:bg-white/10 hover:text-zinc-50'
           }`}
->>>>>>> origin/main
         >
           {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-foreground" />
-              <span className="text-foreground">Copied</span>
-            </>
+            <span key="copied" className="animate-scale-in flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5" />
+              <span>Copied!</span>
+            </span>
           ) : (
-            <>
+            <span key="copy" className="flex items-center gap-1.5">
               <Copy className="h-3.5 w-3.5" />
               <span>Copy</span>
-            </>
+            </span>
           )}
         </button>
       </div>
 
-      <div className="overflow-x-auto thin-scrollbar">
+      <div className="overflow-x-auto">
         <SyntaxHighlighter
           language={resolved}
-          style={grayscaleTheme}
+          style={oneDark}
           PreTag="div"
           customStyle={{
             margin: 0,
-            padding: '0.85rem 1rem',
+            padding: '0.9rem 1rem',
             background: 'transparent',
             fontSize: '12.5px',
             lineHeight: '1.65',
           }}
+          // oneDark paints its own bg/line-height on <code>; inherit from the wrapper instead.
+          codeTagProps={{ style: { background: 'transparent', lineHeight: 'inherit', fontSize: 'inherit' } }}
         >
           {highlighted}
         </SyntaxHighlighter>

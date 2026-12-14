@@ -3,7 +3,9 @@ import { mkdir, stat } from 'node:fs/promises';
 import { runAgentLoop } from '@/lib/agent/loop';
 import { cleanWorkspacePath } from '@/lib/agent/tools';
 import { cancelRunApprovals, waitForApproval } from '@/lib/agent/approvals';
-import type { AgentEvent, AgentRequestBody, ApiErrorBody } from '@/types';
+import type { AgentEvent, AgentRequestBody, ApiErrorBody, PermissionMode } from '@/types';
+
+const PERMISSIONS: PermissionMode[] = ['manual', 'accept_edits', 'auto', 'plan'];
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -77,6 +79,7 @@ export async function POST(req: Request) {
           messages: history,
           system: subjectOf(body.system),
           workspace,
+          permission: PERMISSIONS.includes(body.permission as PermissionMode) ? body.permission : 'manual',
           maxSteps: typeof body.maxSteps === 'number' ? body.maxSteps : undefined,
           options: sanitizeOptions(body.options),
           signal: controller.signal,
